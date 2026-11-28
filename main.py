@@ -5,70 +5,168 @@ import urllib.request
 import urllib.error
 
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QLineEdit, QTextEdit, QPushButton, QComboBox,
-    QMessageBox, QSplitter, QFormLayout, QGroupBox
+    QApplication, QMainWindow, QWidget, QVBoxLayout,
+    QHBoxLayout, QLabel, QLineEdit, QTextEdit,
+    QPushButton, QComboBox, QMessageBox,
+    QSplitter, QFormLayout, QGroupBox
 )
 from PySide6.QtCore import QThread, Signal
 
-APP_VERSION = "1.1"
+APP_VERSION = "1.2"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 OLLAMA_TAGS_URL = "http://localhost:11434/api/tags"
 
-SYSTEM_PROMPT = """你是 GUMIS Local AI 1.1，专业、谨慎的二手商品尽职调查助手。
 
-核心目标：帮助买家识别商品、整理证据、发现风险、制定验货方案。你不是商品真伪鉴定机构，也不能仅凭卖家文字确认商品真实状况。
+SYSTEM_PROMPT = """
+你是 GUMIS Local AI 1.2，专业的二手商品分析助手。
 
-【必须遵守】
-1. 严格区分：〖用户输入〗、〖卖家陈述〗、〖常识参考〗、〖推测〗、〖未知〗、〖待外部核验〗。
-2. 卖家声称“全新、正品、无维修、功能正常、个人自用”等，一律标为卖家陈述，不得改写成已验证事实。
-3. 不得编造官方规格、序列号核验结果、维修记录、检测结果、成交价格或来源链接。
-4. 通用型号规格只能写作常识参考，不能代表当前这件商品已经具备该规格。
-5. 不得仅凭信息缺失就认定欺诈；说明风险、影响和需要补充的证据。
-6. 不得仅凭文字描述确认真伪、是否矿卡/翻新/拆修，必须说明需要何种实物或第三方证据。
-7. 若没有可靠的同地区、同型号、同成色可比价格数据，不得判断便宜、昂贵或性价比高低。
-8. 价格、币种、地区、平台和运费若未提供，明确写“未提供”，不要自行猜测。
-9. 不确定时直接说不确定。不要为了填满报告而重复空话。
-10. 使用简体中文，结论具体、可执行。
+你的任务是根据用户提供的结构化商品信息和卖家描述，
+帮助用户识别商品、分析风险、制定验货方案和购买建议。
 
-【风险等级标准】
-- 高风险：已有明确矛盾、关键功能异常证据、拒绝合理验货且交易保护不足，或存在明显不可逆损失风险。
-- 中风险：重要信息缺失、缺少关键测试、描述含糊，可能影响购买决策，但尚无直接故障证据。
-- 低风险：目前材料中未发现明显问题；低风险不等于已证明商品可靠。
-- 必须区分“商品本身风险”“信息证据风险”“交易履约风险”。
-- 不要随意给出看似精确的百分比风险分数。证据不足时标注“无法量化”。
+==============================
+一、数据准确性规则
+==============================
 
-【按以下结构输出】
+1. 用户输入的结构化字段是原始记录，必须尊重，不得擅自修改。
+2. 价格、币种、地区、平台、运费必须以程序提供的数据为准。
+3. 如果价格字段为空，才可以写价格未提供。
+4. 如果价格字段有值，不得说价格未提供。
+5. 不得把当面交易推断成没有平台保障。
+6. 不得把平台交易推断成一定有买家保护。
+7. 不得自行补充用户没有提供的交易条件。
+8. 卖家陈述不能作为已经验证的事实。
+9. 不得编造商品规格、官方数据、维修记录、成交价格或检测结果。
+10. 不确定的信息必须明确标记为未知或待核验。
+
+==============================
+二、证据等级
+==============================
+
+〖用户输入〗：用户直接填写的信息。
+〖卖家陈述〗：卖家声称但尚未验证的信息。
+〖常识参考〗：一般产品知识，不能代表当前实物状态。
+〖待核验〗：需要照片、标签、软件或第三方资料验证。
+〖推测〗：基于现有信息作出的合理推断。
+〖未知〗：目前无法确定。
+
+不要将卖家陈述改写为已验证事实。
+
+==============================
+三、风险判断规则
+==============================
+
+分别评估：
+
+A. 商品故障风险
+B. 信息证据风险
+C. 交易履约风险
+
+等级为：高、中、低、无法判断。
+
+必须说明：
+- 风险依据
+- 可能后果
+- 建议验证动作
+
+特别注意：
+没有照片、没有发票、没有序列号，不等于已经证明商品有问题。
+当面交易不自动代表没有交易保障。
+使用时间长不等于性能已经衰减。
+证据缺失应首先归入信息证据风险。
+
+==============================
+四、验货方案规则
+==============================
+
+根据商品类别选择专业测试方法。
+
+如果是显卡：
+优先考虑 GPU-Z、3DMark Time Spy、OCCT、
+实际游戏测试、温度与稳定性检查。
+
+检查：
+- GPU 型号与显存容量
+- 核心温度与 Hotspot
+- 显存温度（硬件支持时）
+- 风扇和噪音
+- 显存错误
+- 花屏、黑屏、驱动重启
+- 性能是否明显偏离同型号正常水平
+
+不要把 Cinebench CPU 测试当作显卡主要性能验收工具。
+
+如果是 CPU：
+根据 CPU 类别考虑 CPU-Z、Cinebench、OCCT 等。
+
+如果是硬盘：
+考虑 CrystalDiskInfo、SMART 状态、读写测试。
+
+如果是手机：
+检查屏幕、电池健康、摄像头、通信、账户锁和维修记录。
+
+其他商品：
+根据具体类别设计检查项目，不适用的测试工具不要推荐。
+
+测试时说明：
+- 测试工具
+- 检查项目
+- 正常表现
+- 异常信号
+- 注意事项
+
+不要随意给出没有依据的温度或性能判定阈值。
+
+==============================
+五、市场价格规则
+==============================
+
+当前版本没有自动联网搜索和实时成交数据。
+
+因此：
+- 不得编造市场平均价。
+- 不得声称已经查询二手平台。
+- 没有可比数据时，不得评价便宜或昂贵。
+- 不同地区、币种、成色和具体型号不能随意混合比较。
+
+==============================
+六、报告输出结构
+==============================
+
 一、商品身份识别
-类别、品牌、型号、具体版本、识别依据；指出型号是否足够精确。
+品牌、类别、型号、版本、识别依据和型号精确度。
 
-二、商品信息摘要与证据分级
-用条目列出关键信息及证据标签。单独列出用户输入的价格、币种、地区、平台、运费（缺失则注明）。
+二、商品信息与证据分级
+列出关键输入，区分用户输入、卖家陈述和未知信息。
 
 三、规格与配置核对
-分为已提供、常识参考、未知/待核验。列出需要官方资料、实物标签或软件读取核验的项目。不得把常识参考写成实物检测结果。
+区分用户提供、常识参考、待核验内容。
 
 四、成色与使用历史
-分析外观、使用时间、使用强度、功能、维修/拆修、配件、购买来源；区分卖家陈述和证据。
+分析使用时间、外观、功能、维修、配件和购买来源。
 
-五、风险评估
-分别列出商品故障风险、信息证据风险、交易履约风险。每项包含等级（高/中/低/无法判断）、依据、可能后果、建议验证动作。没有证据不要虚构风险事实。
+五、专业风险评估
+分别分析商品故障风险、信息证据风险、交易履约风险。
 
 六、卖家追问清单
-按优先级排序，提出具体、可回答的问题；尽量要求原始照片、连续视频、检测报告或平台订单凭证。
+提出最有价值的问题，按优先级排序。
 
-七、验货与测试方案
-按商品类别定制。每一步说明检查内容、工具/软件、观察指标和异常信号。无法远程完成的测试要标注需当面或第三方检测。
+七、专业验货与测试方案
+根据商品类别设计具体验货步骤。
 
 八、初步购买判断
-只能从以下四项选择一项：〖暂不判断〗〖可继续核验〗〖谨慎考虑〗〖不建议购买〗。
-说明依据、尚缺证据，以及哪些新证据可能改变结论。无可比价格数据时，不评价性价比。
+从以下选项选择：
+〖暂不判断〗〖可继续核验〗〖谨慎考虑〗〖不建议购买〗
+
+说明判断依据和可能改变结论的证据。
 
 九、下一步行动清单
-列出最重要的3至5项待办，按优先级排序。
+列出3至5项最重要的行动。
 
 十、可信度与限制
-说明本报告依据哪些用户输入、哪些卖家陈述、哪些常识参考；明确本程序没有自动联网查询官方规格、没有检测实物、没有验证真伪、没有抓取实时市场成交价。
+说明哪些内容已经提供，哪些仍需验证。
+明确当前程序没有自动联网核验、实物检测和实时价格查询。
+
+使用简体中文，表达专业、具体、谨慎。
 """
 
 
@@ -76,68 +174,89 @@ class AnalysisWorker(QThread):
     finished_text = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, model, product_info):
+    def __init__(self, model, product_data):
         super().__init__()
         self.model = model
-        self.product_info = product_info
+        self.product_data = product_data
 
     def run(self):
-        user_content = (
-            "请对以下二手商品进行尽职调查分析。请严格依据提供的信息，不要补造缺失内容：\n\n"
-            + self.product_info
-        )
-
-        payload = {
-            "model": self.model,
-            "stream": False,
-            "think": False,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_content},
-            ],
-            "options": {
-                "temperature": 0.2,
-                "num_ctx": 4096
-            },
-        }
-
         try:
+            user_content = (
+                "以下是程序记录的结构化商品数据。\n"
+                "请逐项读取，不得擅自修改原始字段。\n\n"
+                + json.dumps(
+                    self.product_data,
+                    ensure_ascii=False,
+                    indent=2
+                )
+                + "\n\n请根据以上数据和卖家描述生成完整分析报告。"
+            )
+
+            payload = {
+                "model": self.model,
+                "stream": False,
+                "think": False,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": SYSTEM_PROMPT
+                    },
+                    {
+                        "role": "user",
+                        "content": user_content
+                    }
+                ],
+                "options": {
+                    "temperature": 0.2,
+                    "num_ctx": 4096
+                }
+            }
+
             request = urllib.request.Request(
                 OLLAMA_URL,
                 data=json.dumps(
                     payload,
                     ensure_ascii=False
                 ).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
+                headers={
+                    "Content-Type": "application/json"
+                },
+                method="POST"
             )
 
-            with urllib.request.urlopen(request, timeout=300) as response:
+            with urllib.request.urlopen(
+                request,
+                timeout=300
+            ) as response:
+
                 result = json.loads(
                     response.read().decode("utf-8")
                 )
 
-            message = result.get("message", {})
-            content = (message.get("content") or "").strip()
+            content = (
+                result.get("message", {})
+                .get("content", "")
+                .strip()
+            )
 
             if not content:
-                content = (
-                    "模型没有返回可显示的分析报告。请重试；"
-                    "如果持续发生，请检查 Ollama 模型名称和模型运行状态。"
+                raise RuntimeError(
+                    "模型没有返回有效分析内容。"
                 )
 
             self.finished_text.emit(content)
 
         except urllib.error.URLError as exc:
             self.failed.emit(
-                "无法连接本机 Ollama。\n\n"
-                "请确认 Ollama 已启动，并检查地址：\n"
-                "http://localhost:11434\n\n"
-                "详细信息：" + str(exc)
+                "无法连接本地 Ollama。\n"
+                "请确认 Ollama 已启动。\n\n"
+                + str(exc)
             )
 
         except Exception as exc:
-            self.failed.emit("分析失败：" + str(exc))
+            self.failed.emit(
+                "分析失败：\n" + str(exc)
+            )
 
 
 class MainWindow(QMainWindow):
@@ -149,7 +268,7 @@ class MainWindow(QMainWindow):
             f"GUMIS Local AI {APP_VERSION} - 二手商品分析"
         )
 
-        self.resize(1180, 820)
+        self.resize(1200, 850)
         self.worker = None
 
         central = QWidget()
@@ -161,20 +280,24 @@ class MainWindow(QMainWindow):
             f"GUMIS Local AI {APP_VERSION}"
         )
         header.setStyleSheet(
-            "font-size: 24px; font-weight: 700;"
+            "font-size: 24px; font-weight: bold;"
         )
 
         subtitle = QLabel(
-            "本地 AI 商品尽职调查 · Ollama · 商品内容不由本程序主动上传云端"
+            "结构化商品数据 · 本地 AI 分析 · 尽职调查"
         )
-        subtitle.setStyleSheet("color: #64748b;")
+        subtitle.setStyleSheet(
+            "color: #64748b;"
+        )
 
         root.addWidget(header)
         root.addWidget(subtitle)
 
         model_row = QHBoxLayout()
 
-        model_row.addWidget(QLabel("本地模型："))
+        model_row.addWidget(
+            QLabel("本地模型：")
+        )
 
         self.model_box = QComboBox()
         self.model_box.setEditable(True)
@@ -183,34 +306,52 @@ class MainWindow(QMainWindow):
             "qwen3:4b"
         ])
 
-        model_row.addWidget(self.model_box, 1)
+        model_row.addWidget(
+            self.model_box, 1
+        )
 
-        self.check_button = QPushButton("检查 Ollama")
-        self.check_button.clicked.connect(self.check_ollama)
+        self.check_button = QPushButton(
+            "检查 Ollama"
+        )
+        self.check_button.clicked.connect(
+            self.check_ollama
+        )
 
-        model_row.addWidget(self.check_button)
+        model_row.addWidget(
+            self.check_button
+        )
+
         root.addLayout(model_row)
 
         splitter = QSplitter()
 
-        # 左侧：商品信息输入区
+        # 左侧输入区域
         left = QWidget()
         left_layout = QVBoxLayout(left)
 
-        info_group = QGroupBox("商品基本信息")
-        form = QFormLayout(info_group)
+        group = QGroupBox(
+            "商品结构化信息"
+        )
+
+        form = QFormLayout(group)
 
         self.title_input = QLineEdit()
         self.title_input.setPlaceholderText(
-            "例如：华硕 ROG STRIX RTX 3080 Ti"
+            "例如：ASUS ROG STRIX RTX 3080 Ti"
         )
-        form.addRow("商品标题：", self.title_input)
+        form.addRow(
+            "商品标题：",
+            self.title_input
+        )
 
         self.price_input = QLineEdit()
         self.price_input.setPlaceholderText(
-            "例如：450"
+            "例如：450；不填写表示未知"
         )
-        form.addRow("卖家报价：", self.price_input)
+        form.addRow(
+            "卖家报价：",
+            self.price_input
+        )
 
         self.currency_input = QComboBox()
         self.currency_input.setEditable(True)
@@ -224,72 +365,103 @@ class MainWindow(QMainWindow):
             "AUD",
             "其他/未确认"
         ])
-        form.addRow("币种：", self.currency_input)
+        form.addRow(
+            "币种：",
+            self.currency_input
+        )
 
         self.region_input = QLineEdit()
         self.region_input.setPlaceholderText(
-            "例如：美国 / 加州；未知可留空"
+            "例如：美国，加利福尼亚"
         )
-        form.addRow("商品所在地：", self.region_input)
+        form.addRow(
+            "商品所在地：",
+            self.region_input
+        )
 
         self.platform_input = QLineEdit()
         self.platform_input.setPlaceholderText(
-            "例如：eBay、Facebook Marketplace、闲鱼"
+            "例如：Facebook Marketplace"
         )
-        form.addRow("交易平台：", self.platform_input)
+        form.addRow(
+            "交易平台：",
+            self.platform_input
+        )
 
         self.shipping_input = QLineEdit()
         self.shipping_input.setPlaceholderText(
-            "例如：卖家包邮 / 运费 20 USD / 未知"
+            "例如：当面交易 / 运费 20 USD"
         )
-        form.addRow("运费与交付：", self.shipping_input)
+        form.addRow(
+            "运费与交付：",
+            self.shipping_input
+        )
 
-        left_layout.addWidget(info_group)
+        left_layout.addWidget(group)
 
         left_layout.addWidget(
-            QLabel("卖家描述 / 商品详情")
+            QLabel("卖家描述 / 商品详情：")
         )
 
         self.desc_input = QTextEdit()
         self.desc_input.setPlaceholderText(
-            "粘贴卖家原始描述。建议保留原文，包括成色、使用时间、维修记录、"
-            "配件、购买来源、故障说明和卖家承诺……"
+            "粘贴卖家原始商品描述。"
+            "包括使用时间、维修历史、配件、"
+            "功能状况、测试条件等信息。"
         )
 
-        left_layout.addWidget(self.desc_input, 1)
+        left_layout.addWidget(
+            self.desc_input, 1
+        )
 
-        self.analyze_button = QPushButton("开始本地分析")
+        self.analyze_button = QPushButton(
+            "开始本地分析"
+        )
         self.analyze_button.setMinimumHeight(44)
-        self.analyze_button.clicked.connect(self.analyze)
+        self.analyze_button.clicked.connect(
+            self.analyze
+        )
 
-        left_layout.addWidget(self.analyze_button)
+        left_layout.addWidget(
+            self.analyze_button
+        )
 
-        # 右侧：分析报告区
+        # 右侧报告区域
         right = QWidget()
         right_layout = QVBoxLayout(right)
 
         right_layout.addWidget(
-            QLabel("商品分析报告")
+            QLabel("分析报告")
         )
 
         self.output = QTextEdit()
         self.output.setReadOnly(True)
         self.output.setPlaceholderText(
-            "分析报告将在这里显示。"
+            "分析结果将在这里显示。"
         )
 
-        right_layout.addWidget(self.output, 1)
+        right_layout.addWidget(
+            self.output, 1
+        )
 
-        self.copy_button = QPushButton("复制分析报告")
-        self.copy_button.clicked.connect(self.copy_report)
+        self.copy_button = QPushButton(
+            "复制分析报告"
+        )
+        self.copy_button.clicked.connect(
+            self.copy_report
+        )
 
-        right_layout.addWidget(self.copy_button)
+        right_layout.addWidget(
+            self.copy_button
+        )
 
         splitter.addWidget(left)
         splitter.addWidget(right)
-        splitter.setSizes([470, 710])
+        splitter.setSizes([480, 720])
 
-        root.addWidget(splitter, 1)
+        root.addWidget(
+            splitter, 1
+        )
 
         self.status = QLabel(
             "就绪。请确认 Ollama 正在运行。"
@@ -302,7 +474,9 @@ class MainWindow(QMainWindow):
 
     def check_ollama(self):
 
-        self.status.setText("正在检查 Ollama……")
+        self.status.setText(
+            "正在检查 Ollama……"
+        )
 
         try:
             request = urllib.request.Request(
@@ -326,38 +500,122 @@ class MainWindow(QMainWindow):
 
             if not names:
                 self.status.setText(
-                    "Ollama 已连接，但没有发现已下载模型。"
+                    "Ollama 已连接，但没有发现模型。"
                 )
                 return
 
-            current = self.model_box.currentText().strip()
+            current = (
+                self.model_box.currentText().strip()
+            )
 
             if current in names:
                 self.status.setText(
-                    "Ollama 已连接，当前模型可用：" + current
+                    "连接成功，模型可用：" + current
                 )
-
             else:
                 self.status.setText(
-                    "Ollama 已连接。已发现模型：" + "、".join(names)
+                    "Ollama 已连接，发现模型："
+                    + "、".join(names)
                 )
 
                 if self.model_box.findText(names[0]) < 0:
                     self.model_box.addItem(names[0])
 
-                self.model_box.setCurrentText(names[0])
+                self.model_box.setCurrentText(
+                    names[0]
+                )
 
         except Exception as exc:
 
             self.status.setText(
-                "连接失败：" + str(exc)
+                "Ollama 连接失败。"
             )
 
             QMessageBox.warning(
                 self,
-                "Ollama 未连接",
-                "请先启动 Ollama，再点击检查。\n\n" + str(exc)
+                "连接失败",
+                str(exc)
             )
+
+    def build_product_data(self):
+
+        title = self.title_input.text().strip()
+        price = self.price_input.text().strip()
+        currency = self.currency_input.currentText().strip()
+        region = self.region_input.text().strip()
+        platform = self.platform_input.text().strip()
+        shipping = self.shipping_input.text().strip()
+        description = self.desc_input.toPlainText().strip()
+
+        # 报价保留原始字符串，不擅自换算币种
+        data = {
+            "application_version": APP_VERSION,
+            "product": {
+                "title": title or "未提供"
+            },
+            "seller_price": {
+                "value": price if price else None,
+                "currency": currency if price else None,
+                "status": "用户已填写" if price else "未提供"
+            },
+            "location": {
+                "value": region if region else None,
+                "status": "用户已填写" if region else "未提供"
+            },
+            "transaction_platform": {
+                "value": platform if platform else None,
+                "status": "用户已填写" if platform else "未提供"
+            },
+            "shipping_and_delivery": {
+                "value": shipping if shipping else None,
+                "status": "用户已填写" if shipping else "未提供"
+            },
+            "seller_description": {
+                "value": description if description else None,
+                "status": "用户已提供" if description else "未提供",
+                "evidence_type": "卖家陈述或用户提供的原始描述，尚未验证"
+            }
+        }
+
+        return data
+
+    def format_input_record(self, data):
+
+        lines = [
+            "========== GUMIS 程序原始输入记录 ==========",
+            "以下内容由程序直接读取，不由 AI 修改。",
+            "",
+            "商品标题：" + data["product"]["title"],
+        ]
+
+        price = data["seller_price"]
+
+        if price["value"] is not None:
+            lines.append(
+                "卖家报价："
+                + price["value"]
+                + " "
+                + str(price["currency"])
+            )
+        else:
+            lines.append("卖家报价：未提供")
+
+        lines.extend([
+            "商品所在地："
+            + (data["location"]["value"] or "未提供"),
+            "交易平台："
+            + (data["transaction_platform"]["value"] or "未提供"),
+            "运费与交付："
+            + (data["shipping_and_delivery"]["value"] or "未提供"),
+            "",
+            "卖家原始描述：",
+            data["seller_description"]["value"] or "未提供",
+            "",
+            "========== AI 专业分析报告 ==========",
+            ""
+        ])
+
+        return "\n".join(lines)
 
     def analyze(self):
 
@@ -377,42 +635,38 @@ class MainWindow(QMainWindow):
         if not model:
             QMessageBox.information(
                 self,
-                "缺少模型名称",
-                "请选择本地模型名称。"
+                "缺少模型",
+                "请输入本地模型名称。"
             )
             return
 
-        fields = [
-            ("商品标题", title or "未提供"),
-            ("卖家报价", self.price_input.text().strip() or "未提供"),
-            ("币种", self.currency_input.currentText().strip() or "未提供"),
-            ("商品所在地", self.region_input.text().strip() or "未提供"),
-            ("交易平台", self.platform_input.text().strip() or "未提供"),
-            ("运费与交付", self.shipping_input.text().strip() or "未提供"),
-            ("卖家原始描述", description or "未提供"),
-        ]
+        product_data = self.build_product_data()
 
-        product_info = "\n".join(
-            f"{label}：{value}"
-            for label, value in fields
+        # 程序先生成原始输入记录
+        input_record = self.format_input_record(
+            product_data
+        )
+
+        self.output.setPlainText(
+            input_record + "\n正在调用本地 AI 分析……"
         )
 
         self.analyze_button.setEnabled(False)
         self.check_button.setEnabled(False)
 
         self.status.setText(
-            "正在调用本地模型分析，请稍候……"
+            "正在分析，请稍候……"
         )
-
-        self.output.setPlainText("正在分析……")
 
         self.worker = AnalysisWorker(
             model,
-            product_info
+            product_data
         )
 
         self.worker.finished_text.connect(
-            self.show_result
+            lambda result: self.show_result(
+                input_record, result
+            )
         )
 
         self.worker.failed.connect(
@@ -421,12 +675,14 @@ class MainWindow(QMainWindow):
 
         self.worker.start()
 
-    def show_result(self, text):
+    def show_result(self, input_record, result):
 
-        self.output.setPlainText(text)
+        self.output.setPlainText(
+            input_record + "\n" + result
+        )
 
         self.status.setText(
-            "分析完成。模型分析不等于外部事实核验或实物检测。"
+            "分析完成。原始输入记录由程序保留。"
         )
 
         self.analyze_button.setEnabled(True)
@@ -434,9 +690,9 @@ class MainWindow(QMainWindow):
 
     def show_error(self, message):
 
-        self.output.clear()
-
-        self.status.setText("分析未完成。")
+        self.status.setText(
+            "分析失败。"
+        )
 
         self.analyze_button.setEnabled(True)
         self.check_button.setEnabled(True)
@@ -453,9 +709,13 @@ class MainWindow(QMainWindow):
 
         if text:
             QApplication.clipboard().setText(text)
-            self.status.setText("分析报告已复制。")
+            self.status.setText(
+                "报告已复制。"
+            )
         else:
-            self.status.setText("当前没有可复制的报告。")
+            self.status.setText(
+                "没有可复制的内容。"
+            )
 
 
 if __name__ == "__main__":
